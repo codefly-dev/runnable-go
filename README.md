@@ -22,6 +22,24 @@ validated JSON. A declared `Fail` carries the owner's code. Timeouts, malformed
 answers and lost responses leave the effect uncertain. The [served tests](pkg/generate/served_test.go)
 exercise Core's classification of the HTTP response. No result file is involved.
 
+### Revision checks on Invoke
+
+**Before regenerating a served Runnable**, check whether its host sets a
+nonempty `K_REVISION`. This includes [Cloud Run](https://docs.cloud.google.com/run/docs/container-contract)
+and Knative Serving. The generated harness enforces the same rule for every
+caller, including smoke tests and clients without a Runtime `cloud_run`
+binding. There is no bypass flag.
+
+Send exactly one quoted header such as `If-Match: "sample-00001-abc"` for
+the approved short revision ID. A missing, stale, wildcard or duplicate
+condition returns HTTP 412 before the handler runs. A match returns the
+quoted revision in `ETag`. When `K_REVISION` is empty or unset, omit
+`If-Match`. The harness rejects any supplied condition it cannot verify.
+
+The revision check does not authorize a caller. The synthetic harness checks
+Work Context presence only. Production use needs trusted admission and image
+verification.
+
 ## What belongs here
 
 Go handler templates, generated input/output types, the invocation harness, module/toolchain preparation, native compilation and packaging, and image recipes. Generated user handlers belong in their owner workspace.
@@ -104,11 +122,3 @@ and CGO disabled keep this path suitable for self-contained handlers. The
 scratch image contains the executable alone, without a shell or CA bundle.
 An explicit Core listen address takes precedence over the platform's PORT.
 The CLI owns image construction. Publication and installation are separate.
-
-When [Cloud Run supplies K_REVISION](https://docs.cloud.google.com/run/docs/container-contract),
-Invoke requires exactly one quoted `If-Match` value equal to that revision.
-A stale, absent or wildcard condition returns HTTP 412 before the handler
-runs. A matching request gets the revision as its ETag. An ordinary local
-invocation with neither value keeps its existing behavior. This precondition
-does not authorize a caller. The synthetic harness checks Work Context
-presence only. Production use needs trusted admission and image verification.

@@ -385,28 +385,42 @@ func Handle(ctx context.Context, in Input) (Output, error) {
 
 func TestInvocationChecksServingRevision(t *testing.T) {
 	built := compile(t, declaration(t, resources.RunnableCancellationNone, resources.RunnableRecoveryRecompute), echoHandler)
-	h := serve(t, built, "K_REVISION=sample-00001-abc")
-	for _, tag := range []string{"", "*", `"sample-00002-def"`, `"sample-00001-abc"`} {
-		req, err := http.NewRequest(http.MethodPost, "http://"+h.address+corerunnable.ServedInvokeProcedure, strings.NewReader(`{"text":"hello","tags":[],"note":null}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set(corerunnable.WorkContextHeader, workContext)
-		req.Header.Set("Content-Type", "application/json")
-		if tag != "" {
-			req.Header.Set("If-Match", tag)
-		}
-		resp, err := (&http.Client{Timeout: time.Second}).Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if tag == `"sample-00001-abc"` {
-			if resp.StatusCode != 200 || resp.Header.Get("ETag") != tag {
-				t.Errorf("missing revision confirmation %v", resp.Status)
+	const tag = `"sample-00001-abc"`
+	versioned := serve(t, built, "K_REVISION=sample-00001-abc")
+	local := serve(t, built)
+	for _, tc := range []struct {
+		name    string
+		host    served
+		headers []string
+		status  int
+		etag    string
+	}{
+		{"missing If-Match", versioned, nil, http.StatusPreconditionFailed, ""},
+		{"wildcard", versioned, []string{"*"}, http.StatusPreconditionFailed, ""},
+		{"stale", versioned, []string{`"sample-00002-def"`}, http.StatusPreconditionFailed, ""},
+		{"duplicate", versioned, []string{tag, tag}, http.StatusPreconditionFailed, ""},
+		{"match", versioned, []string{tag}, http.StatusOK, tag},
+		{"no revision or If-Match", local, nil, http.StatusOK, ""},
+		{"If-Match without revision", local, []string{tag}, http.StatusPreconditionFailed, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodPost, "http://"+tc.host.address+corerunnable.ServedInvokeProcedure, strings.NewReader(`{"text":"hello","tags":[],"note":null}`))
+			if err != nil {
+				t.Fatal(err)
 			}
-		} else if resp.StatusCode != http.StatusPreconditionFailed {
-			t.Errorf("accepted revision %q: %v", tag, resp.Status)
-		}
+			req.Header.Set(corerunnable.WorkContextHeader, workContext)
+			req.Header.Set("Content-Type", "application/json")
+			for _, value := range tc.headers {
+				req.Header.Add("If-Match", value)
+			}
+			resp, err := (&http.Client{Timeout: time.Second}).Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if got := resp.Header.Get("ETag"); resp.StatusCode != tc.status || got != tc.etag {
+				t.Errorf("got status %d and ETag %q, want %d and %q", resp.StatusCode, got, tc.status, tc.etag)
+			}
+		})
 	}
 }
