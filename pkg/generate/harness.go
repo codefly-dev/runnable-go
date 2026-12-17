@@ -5,7 +5,7 @@ import (
 	"go/format"
 	"strings"
 
-	basev0 "github.com/codefly-dev/core/generated/go/codefly/base/v0"
+	basev1 "github.com/codefly-dev/core/generated/go/codefly/base/v1"
 	"github.com/codefly-dev/core/resources"
 	corerunnable "github.com/codefly-dev/core/runnable"
 )
@@ -40,7 +40,7 @@ const (
 // owning workspace and passes nil, which leaves the workspace unchecked at
 // invocation time — the same allowance the Python agent makes, because there is
 // no resolved workspace to check against.
-func Harness(pkg string, runnable *resources.Runnable, identity *basev0.RunnableIdentity) ([]byte, error) {
+func Harness(pkg string, runnable *resources.Runnable, identity *basev1.RunnableIdentity) ([]byte, error) {
 	if err := validatePackageName(pkg); err != nil {
 		return nil, err
 	}
@@ -270,8 +270,11 @@ func Fail(code string, message string) error {
 // concurrent calls are independent.
 func Main() int {
 	address := os.Getenv(harnessEnvAddress)
+	if port := os.Getenv("PORT"); address == "" && port != "" {
+		address = ":" + port
+	}
 	if address == "" {
-		fmt.Fprintf(os.Stderr, "[codefly] %s is required: the port is allocated by whatever placed this runnable\n", harnessEnvAddress)
+		fmt.Fprintf(os.Stderr, "[codefly] %s or PORT is required: the port is allocated by whatever placed this runnable\n", harnessEnvAddress)
 		return 1
 	}
 
@@ -317,6 +320,18 @@ func Main() int {
 // itself, with no envelope around it, and a success answers with the bounded
 // output document the same way.
 func harnessServeInvoke(w http.ResponseWriter, r *http.Request) {
+	// A service URL can move during rollout. Check the platform revision
+	// before reading the invocation or allowing the handler to run.
+	revision, match := os.Getenv("K_REVISION"), r.Header.Values("If-Match")
+	if revision != "" || len(match) != 0 {
+		tag := fmt.Sprintf("%q", revision)
+		if revision == "" || len(match) != 1 || match[0] != tag {
+			harnessUnproven(w, http.StatusPreconditionFailed, "failed_precondition", "serving revision mismatch")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("ETag", tag)
+	}
 	if r.Method != http.MethodPost {
 		harnessUnproven(w, http.StatusMethodNotAllowed, "unimplemented", "the operation is called with POST")
 		return

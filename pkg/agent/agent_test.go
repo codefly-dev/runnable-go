@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	agentv0 "github.com/codefly-dev/core/generated/go/codefly/services/agent/v0"
+	agentv1 "github.com/codefly-dev/core/generated/go/codefly/services/agent/v1"
 	"github.com/codefly-dev/core/resources"
 	"github.com/codefly-dev/runnable-go/pkg/agent"
 	"google.golang.org/grpc/codes"
@@ -23,9 +23,9 @@ func manifest() *resources.Agent {
 	}
 }
 
-func information(t *testing.T) *agentv0.AgentInformation {
+func information(t *testing.T) *agentv1.AgentInformation {
 	t.Helper()
-	info, err := agent.New(manifest()).GetAgentInformation(context.Background(), &agentv0.AgentInformationRequest{})
+	info, err := agent.New(manifest()).GetAgentInformation(context.Background(), &agentv1.AgentInformationRequest{})
 	if err != nil {
 		t.Fatalf("GetAgentInformation: %v", err)
 	}
@@ -44,14 +44,14 @@ func TestAdvertisedCapabilitiesMatchRegisteredServers(t *testing.T) {
 		t.Fatal("registration serves no Agent: the CLI cannot ask the process what it supports")
 	}
 
-	info, err := registration.Agent.GetAgentInformation(context.Background(), &agentv0.AgentInformationRequest{})
+	info, err := registration.Agent.GetAgentInformation(context.Background(), &agentv1.AgentInformationRequest{})
 	if err != nil {
 		t.Fatalf("GetAgentInformation: %v", err)
 	}
 
-	advertised := make(map[agentv0.Capability_Type]bool, len(info.GetCapabilities()))
+	advertised := make(map[agentv1.Capability_Type]bool, len(info.GetCapabilities()))
 	for _, capability := range info.GetCapabilities() {
-		if capability.GetType() == agentv0.Capability_UNKNOWN {
+		if capability.GetType() == agentv1.Capability_UNKNOWN {
 			t.Error("capability UNKNOWN is advertised: a capability must name what it promises")
 		}
 		advertised[capability.GetType()] = true
@@ -59,11 +59,11 @@ func TestAdvertisedCapabilitiesMatchRegisteredServers(t *testing.T) {
 
 	// HOT_RELOAD is a property of the Runtime lifecycle rather than a service
 	// of its own, so it is served by the same registration as RUNTIME.
-	served := map[agentv0.Capability_Type]bool{
-		agentv0.Capability_BUILDER:            registration.Builder != nil,
-		agentv0.Capability_RUNTIME:            registration.Runtime != nil,
-		agentv0.Capability_HOT_RELOAD:         registration.Runtime != nil,
-		agentv0.Capability_EXECUTION_EXPORTER: registration.ExecutionExporter != nil,
+	served := map[agentv1.Capability_Type]bool{
+		agentv1.Capability_BUILDER:            registration.Builder != nil,
+		agentv1.Capability_RUNTIME:            registration.Runtime != nil,
+		agentv1.Capability_HOT_RELOAD:         registration.Runtime != nil,
+		agentv1.Capability_EXECUTION_EXPORTER: registration.ExecutionExporter != nil,
 	}
 	for capability, isServed := range served {
 		if advertised[capability] && !isServed {
@@ -73,10 +73,10 @@ func TestAdvertisedCapabilitiesMatchRegisteredServers(t *testing.T) {
 
 	// The reverse: a registered server the agent never advertises is
 	// unreachable, because the CLI refuses the phase before dialing.
-	for capability, isServed := range map[agentv0.Capability_Type]bool{
-		agentv0.Capability_BUILDER:            registration.Builder != nil,
-		agentv0.Capability_RUNTIME:            registration.Runtime != nil,
-		agentv0.Capability_EXECUTION_EXPORTER: registration.ExecutionExporter != nil,
+	for capability, isServed := range map[agentv1.Capability_Type]bool{
+		agentv1.Capability_BUILDER:            registration.Builder != nil,
+		agentv1.Capability_RUNTIME:            registration.Runtime != nil,
+		agentv1.Capability_EXECUTION_EXPORTER: registration.ExecutionExporter != nil,
 	} {
 		if isServed && !advertised[capability] {
 			t.Errorf("a server is registered for %v but the capability is not advertised", capability)
@@ -92,9 +92,9 @@ func TestAgentAdvertisesBuilderWithoutRuntime(t *testing.T) {
 	var builder, runtime bool
 	for _, capability := range information(t).GetCapabilities() {
 		switch capability.GetType() {
-		case agentv0.Capability_BUILDER:
+		case agentv1.Capability_BUILDER:
 			builder = true
-		case agentv0.Capability_RUNTIME, agentv0.Capability_HOT_RELOAD:
+		case agentv1.Capability_RUNTIME, agentv1.Capability_HOT_RELOAD:
 			runtime = true
 		}
 	}
@@ -109,11 +109,11 @@ func TestAgentAdvertisesBuilderWithoutRuntime(t *testing.T) {
 func TestAgentAdvertisesGo(t *testing.T) {
 	info := information(t)
 	languages := info.GetLanguages()
-	if len(languages) != 1 || languages[0].GetType() != agentv0.Language_GO {
+	if len(languages) != 1 || languages[0].GetType() != agentv1.Language_GO {
 		t.Fatalf("languages = %v, want exactly GO", languages)
 	}
 	toolchains := info.GetToolchains()
-	if len(toolchains) != 1 || toolchains[0].GetType() != agentv0.Toolchain_GO {
+	if len(toolchains) != 1 || toolchains[0].GetType() != agentv1.Toolchain_GO {
 		t.Fatalf("toolchains = %v, want exactly GO", toolchains)
 	}
 }
@@ -153,12 +153,12 @@ func TestAgentInformationIsNotSharedBetweenCalls(t *testing.T) {
 // and it keeps holding when commands are added.
 func TestEveryListedCommandRuns(t *testing.T) {
 	server := agent.New(manifest())
-	listed, err := server.ListCommands(context.Background(), &agentv0.ListCommandsRequest{})
+	listed, err := server.ListCommands(context.Background(), &agentv1.ListCommandsRequest{})
 	if err != nil {
 		t.Fatalf("ListCommands: %v", err)
 	}
 	for _, command := range listed.GetCommands() {
-		_, err := server.RunPluginCommand(context.Background(), &agentv0.RunPluginCommandRequest{Command: command.GetName()})
+		_, err := server.RunPluginCommand(context.Background(), &agentv1.RunPluginCommandRequest{Command: command.GetName()})
 		if status.Code(err) == codes.NotFound {
 			t.Errorf("command %q is listed but RunPluginCommand does not know it", command.GetName())
 		}
@@ -166,7 +166,7 @@ func TestEveryListedCommandRuns(t *testing.T) {
 }
 
 func TestUnlistedCommandIsRefused(t *testing.T) {
-	_, err := agent.New(manifest()).RunPluginCommand(context.Background(), &agentv0.RunPluginCommandRequest{Command: "package"})
+	_, err := agent.New(manifest()).RunPluginCommand(context.Background(), &agentv1.RunPluginCommandRequest{Command: "package"})
 	if got := status.Code(err); got != codes.NotFound {
 		t.Fatalf("RunPluginCommand code = %v, want NotFound", got)
 	}
@@ -180,7 +180,7 @@ func TestEffectiveInputsIsRefusedWhileNoVersionIsAdvertised(t *testing.T) {
 	if versions := information(t).GetEffectiveInputsVersions(); len(versions) != 0 {
 		t.Skipf("agent now advertises effective input versions %v; implement the RPC", versions)
 	}
-	_, err := agent.New(manifest()).GetEffectiveInputs(context.Background(), &agentv0.GetEffectiveInputsRequest{})
+	_, err := agent.New(manifest()).GetEffectiveInputs(context.Background(), &agentv1.GetEffectiveInputsRequest{})
 	if got := status.Code(err); got != codes.Unimplemented {
 		t.Fatalf("GetEffectiveInputs code = %v, want Unimplemented", got)
 	}

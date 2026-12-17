@@ -3,10 +3,14 @@
 `github.com/codefly-dev/runnable-go` (Go 1.27) is the Codefly Runnable agent for
 Go: one executable a caller starts over gRPC, which turns a runnable's declared
 contract into typed Go bindings, an author handler scaffold, and the
-`codefly.runnable/v1` invocation harness.
+`codefly.runnable.served/v1` HTTP harness.
+
+Start with [the local image and I/O check](README.md#local-image-and-io-check).
+Trace [image compilation](pkg/agent/image.go) to [the recipe test](pkg/agent/image_test.go)
+and [the served harness](pkg/generate/harness.go) to [the HTTP and revision tests](pkg/generate/served_test.go).
 
 It owns Go generation, the generated harness, module and toolchain preparation,
-and — once implemented — native compilation, packaging and image recipes.
+static Linux compilation and image recipes. Native archive packaging remains open.
 
 It does **not** own: the Runnable resource model, the agent gRPC contracts or
 the invocation framing (`codefly-dev/core`, consumed at a pinned version); agent
@@ -97,7 +101,7 @@ defeats the test entirely.
 **Never mock.** The suite builds the agent binary and speaks gRPC to it
 (`serve_test.go`), compiles and runs generated packages with the real toolchain
 (`pkg/generate/compile_test.go`), and executes a built harness as a process
-(`pkg/generate/invocation_test.go`). Those runs set `GOPROXY=off`, so generated
+(`pkg/generate/served_test.go`). Those runs set `GOPROXY=off`, so generated
 code must stay standard-library-only or the suite stops building. If a boundary
 is hard to reach, reach it anyway.
 
@@ -108,15 +112,16 @@ is hard to reach, reach it anyway.
 | `main.go`, `agent.codefly.yaml` | the agent process and the identity it embeds |
 | `pkg/agent/agent.go` | identity, capabilities, plugin commands |
 | `pkg/agent/builder.go` | `Load`, `Create`, `RunnableBuildInputs`, `Package` |
+| `pkg/agent/image.go` | `Build`, isolated Go compilation and the Docker recipe |
 | `pkg/generate/bindings.go` | typed input/output from the bounded profile |
 | `pkg/generate/handler.go` | the author's scaffold, written once |
-| `pkg/generate/harness.go` | `codefly.runnable/v1` framing, validation, lifecycle |
+| `pkg/generate/harness.go` | `codefly.runnable.served/v1` framing, validation, lifecycle |
 | `pkg/generate/paths.go` | `Resolve` / `Within` / `Confine` |
 | `pkg/generate/project.go` | package naming, entrypoint and build inputs |
 
 The README carries the design rationale — why the harness is compiled in rather
 than shipped beside the artifact, why absence and null are four distinct Go
-spellings, what each exit code means. Read it rather than re-deriving it.
+spellings, how the HTTP caller distinguishes failure from uncertainty. Read it rather than re-deriving it.
 
 ## Rules that bite
 
@@ -127,13 +132,12 @@ spellings, what each exit code means. Read it rather than re-deriving it.
   through `generate.Confine`; a prefix test on an unresolved path proves
   nothing, and a dangling symlink is refused rather than treated as missing.
 - **`UNSUPPORTED` is an answer.** `RunnableBuildInputs` and `Package` report it
-  because this agent neither compiles nor archives: an artifact digest or a
-  launch command could only be guessed. Never return a guess where the contract
+  because no native archive exists. `Builder.Build` separately compiles the
+  served harness for the CLI-owned image build in a fresh context. Never return a guess where the contract
   has a word for not knowing.
-- **An unproven effect is never reported as one.** The harness writes a result
-  only on validated success or an explicit `Fail`; every other end writes
-  nothing, and it clears any document at the result path before reading the
-  request so a previous attempt cannot be read as this invocation's.
+- **Keep uncertain outcomes uncertain.** Only validated output and explicit
+  owner failure settle the call. A lost HTTP response proves neither a
+  committed effect nor permission to retry.
 - **The generated language version lives in one place.** `generate.GoRequirement`
   is the `//go:build` constraint on generated files; the compile test reads the
   `go` directive from this repository's `go.mod` rather than repeating it. Keep

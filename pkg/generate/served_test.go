@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	basev0 "github.com/codefly-dev/core/generated/go/codefly/base/v0"
+	basev1 "github.com/codefly-dev/core/generated/go/codefly/base/v1"
 	"github.com/codefly-dev/core/resources"
 	corerunnable "github.com/codefly-dev/core/runnable"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -36,7 +36,7 @@ type served struct {
 // serve starts the built binary and waits until it answers. The port is chosen
 // by the operating system and handed to the harness the way a placement hands
 // it one: nothing here picks a number.
-func serve(t *testing.T, built compiled) served {
+func serve(t *testing.T, built compiled, env ...string) served {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -49,7 +49,7 @@ func serve(t *testing.T, built compiled) served {
 
 	stderr := &strings.Builder{}
 	process := exec.Command(built.binary)
-	process.Env = []string{corerunnable.ListenAddressEnv + "=" + address}
+	process.Env = append([]string{corerunnable.ListenAddressEnv + "=" + address}, env...)
 	process.Stderr = stderr
 	if err := process.Start(); err != nil {
 		t.Fatalf("starting the runnable: %v", err)
@@ -79,7 +79,7 @@ func serve(t *testing.T, built compiled) served {
 
 // call sends one call the way the runtime's invoker sends one, and classifies
 // the answer with core.
-func (s served) call(t *testing.T, procedure string, payload string, headers map[string]string) *basev0.RunnableServedCompletion {
+func (s served) call(t *testing.T, procedure string, payload string, headers map[string]string) *basev1.RunnableServedCompletion {
 	t.Helper()
 	request, err := http.NewRequest(http.MethodPost, "http://"+s.address+procedure, strings.NewReader(payload))
 	if err != nil {
@@ -128,19 +128,19 @@ func (s served) resultOf(t *testing.T, status int, body string) []byte {
 	if status != http.StatusOK {
 		return nil
 	}
-	result := &basev0.RunnableResult{
+	result := &basev1.RunnableResult{
 		Protocol:     resources.RunnableServedProtocolV1,
 		InvocationId: "inv-1",
-		Status:       basev0.RunnableResult_SUCCEEDED,
+		Status:       basev1.RunnableResult_SUCCEEDED,
 		Output:       []byte(body),
 	}
 	return resultDocument(t, result)
 }
 
-func (s served) invocation(t *testing.T) *basev0.RunnableInvocation {
+func (s served) invocation(t *testing.T) *basev1.RunnableInvocation {
 	t.Helper()
 	issued := time.Now().UTC()
-	return &basev0.RunnableInvocation{
+	return &basev1.RunnableInvocation{
 		Protocol:     resources.RunnableServedProtocolV1,
 		Runnable:     release(),
 		InvocationId: "inv-1",
@@ -149,8 +149,8 @@ func (s served) invocation(t *testing.T) *basev0.RunnableInvocation {
 		IssuedAt:     timestamppb.New(issued),
 		Deadline:     timestamppb.New(issued.Add(time.Minute)),
 		Input:        []byte(`{"text":"a b","tags":[],"note":null}`),
-		Identity: &basev0.RunnableInvocationIdentity{
-			Carrier: &basev0.RunnableInvocationIdentity_WorkContext{WorkContext: workContext},
+		Identity: &basev1.RunnableInvocationIdentity{
+			Carrier: &basev1.RunnableInvocationIdentity_WorkContext{WorkContext: workContext},
 		},
 	}
 }
@@ -187,7 +187,7 @@ func TestAGeneratedRunnableAnswersACall(t *testing.T) {
 
 	completion := harness.call(t, corerunnable.ServedInvokeProcedure,
 		`{"text":"the quick brown fox","tags":[],"note":null}`, nil)
-	if completion.GetOutcome() != basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if completion.GetOutcome() != basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatalf("outcome %s, message %q\n--- stderr ---\n%s",
 			completion.GetOutcome(), completion.GetMessage(), harness.stderr.String())
 	}
@@ -202,7 +202,7 @@ func TestAGeneratedRunnableAnswersACall(t *testing.T) {
 	// proves it, which is the whole difference from the placement this
 	// replaced.
 	second := harness.call(t, corerunnable.ServedInvokeProcedure, `{"text":"one","tags":[],"note":null}`, nil)
-	if second.GetOutcome() != basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if second.GetOutcome() != basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatalf("the second call did not succeed: %s %q", second.GetOutcome(), second.GetMessage())
 	}
 }
@@ -216,7 +216,7 @@ func TestOnlyTheHandlersOwnFailureIsProven(t *testing.T) {
 	harness := serve(t, compile(t, declaration(t, resources.RunnableCancellationNone, resources.RunnableRecoveryRecompute), echoHandler))
 
 	declared := harness.call(t, corerunnable.ServedInvokeProcedure, `{"text":"","tags":[],"note":null}`, nil)
-	if declared.GetOutcome() != basev0.RunnableServedOutcome_SERVED_OWNER_FAILED {
+	if declared.GetOutcome() != basev1.RunnableServedOutcome_SERVED_OWNER_FAILED {
 		t.Fatalf("a declared Failure must be SERVED_OWNER_FAILED, got %s (%q)", declared.GetOutcome(), declared.GetMessage())
 	}
 	if declared.GetFailureCode() != "empty_text" {
@@ -275,7 +275,7 @@ func TestThePayloadIsCheckedBeforeTheHandlerRuns(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			completion := harness.call(t, corerunnable.ServedInvokeProcedure, tc.payload, nil)
-			if completion.GetOutcome() == basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+			if completion.GetOutcome() == basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 				t.Fatalf("%s was accepted", tc.name)
 			}
 			if completion.GetFailureCode() != "" {
@@ -293,7 +293,7 @@ func TestTheDeadlineHeaderBoundsTheCall(t *testing.T) {
 	deadline := time.Now().UTC().Add(2 * time.Second)
 	completion := harness.call(t, corerunnable.ServedInvokeProcedure, `{"text":"slow","tags":[],"note":null}`,
 		map[string]string{corerunnable.DeadlineHeader: deadline.Format(corerunnable.DeadlineFormat)})
-	if completion.GetOutcome() == basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if completion.GetOutcome() == basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatal("a handler that ran past the deadline must not report success")
 	}
 	if corerunnable.ServedOutcomeIsCertain(completion.GetOutcome()) {
@@ -304,7 +304,7 @@ func TestTheDeadlineHeaderBoundsTheCall(t *testing.T) {
 	// spending the attempt would make a timeout look like work that happened.
 	past := harness.call(t, corerunnable.ServedInvokeProcedure, `{"text":"a b","tags":[],"note":null}`,
 		map[string]string{corerunnable.DeadlineHeader: time.Now().UTC().Add(-time.Minute).Format(corerunnable.DeadlineFormat)})
-	if past.GetOutcome() == basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if past.GetOutcome() == basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatal("a call whose deadline had passed must not run")
 	}
 }
@@ -325,13 +325,13 @@ func ReceiptOf(ctx context.Context, in Input) (Receipt, error) {
 
 	found := harness.call(t, corerunnable.ServedLookupProcedure, `{"text":"committed","tags":[],"note":null}`,
 		map[string]string{corerunnable.EffectHeader: "effect-1"})
-	if found.GetOutcome() != basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if found.GetOutcome() != basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatalf("a found receipt answers the operation's own output, got %s (%q)", found.GetOutcome(), found.GetMessage())
 	}
 
 	absent := harness.call(t, corerunnable.ServedLookupProcedure, `{"text":"never","tags":[],"note":null}`,
 		map[string]string{corerunnable.EffectHeader: "effect-2"})
-	if absent.GetOutcome() == basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if absent.GetOutcome() == basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatal("an absent receipt is not a committed effect")
 	}
 	if corerunnable.ServedOutcomeIsCertain(absent.GetOutcome()) {
@@ -342,7 +342,7 @@ func ReceiptOf(ctx context.Context, in Input) (Receipt, error) {
 	// call carrying none is refused rather than run.
 	none := harness.call(t, corerunnable.ServedInvokeProcedure, `{"text":"a b","tags":[],"note":null}`,
 		map[string]string{corerunnable.EffectHeader: ""})
-	if none.GetOutcome() == basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if none.GetOutcome() == basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatal("a receipt-recovery call with no effect identity must be refused")
 	}
 }
@@ -372,13 +372,41 @@ func Handle(ctx context.Context, in Input) (Output, error) {
 	harness := serve(t, compile(t, declaration(t, resources.RunnableCancellationNone, resources.RunnableRecoveryRecompute), handler))
 	completion := harness.call(t, corerunnable.ServedInvokeProcedure, `{"text":"a b","tags":[],"note":null}`,
 		map[string]string{corerunnable.EffectHeader: "effect-9"})
-	if completion.GetOutcome() != basev0.RunnableServedOutcome_SERVED_SUCCEEDED {
+	if completion.GetOutcome() != basev1.RunnableServedOutcome_SERVED_SUCCEEDED {
 		t.Fatalf("outcome %s (%q)", completion.GetOutcome(), completion.GetMessage())
 	}
 	got := string(completion.GetResult().GetOutput())
 	for _, want := range []string{workContext, "effect-9", releaseName} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("the handler did not see %q; output %s", want, got)
+		}
+	}
+}
+
+func TestInvocationChecksServingRevision(t *testing.T) {
+	built := compile(t, declaration(t, resources.RunnableCancellationNone, resources.RunnableRecoveryRecompute), echoHandler)
+	h := serve(t, built, "K_REVISION=sample-00001-abc")
+	for _, tag := range []string{"", "*", `"sample-00002-def"`, `"sample-00001-abc"`} {
+		req, err := http.NewRequest(http.MethodPost, "http://"+h.address+corerunnable.ServedInvokeProcedure, strings.NewReader(`{"text":"hello","tags":[],"note":null}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(corerunnable.WorkContextHeader, workContext)
+		req.Header.Set("Content-Type", "application/json")
+		if tag != "" {
+			req.Header.Set("If-Match", tag)
+		}
+		resp, err := (&http.Client{Timeout: time.Second}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if tag == `"sample-00001-abc"` {
+			if resp.StatusCode != 200 || resp.Header.Get("ETag") != tag {
+				t.Errorf("missing revision confirmation %v", resp.Status)
+			}
+		} else if resp.StatusCode != http.StatusPreconditionFailed {
+			t.Errorf("accepted revision %q: %v", tag, resp.Status)
 		}
 	}
 }

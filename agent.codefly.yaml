@@ -4,7 +4,7 @@ name: go
 version: 0.0.6
 source:
   directory: .
-  agent: codefly.dev/go:0.0.56
+  agent: codefly.dev/go:0.0.81
 release:
   owner: cli
 conformance:

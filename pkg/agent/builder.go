@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sync"
 
-	basev0 "github.com/codefly-dev/core/generated/go/codefly/base/v0"
-	builderv0 "github.com/codefly-dev/core/generated/go/codefly/services/builder/v0"
+	basev1 "github.com/codefly-dev/core/generated/go/codefly/base/v1"
+	builderv1 "github.com/codefly-dev/core/generated/go/codefly/services/builder/v1"
 	"github.com/codefly-dev/core/resources"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -24,11 +24,11 @@ import (
 // concurrently needs one agent process each, which is what manager.Load gives
 // it.
 type Builder struct {
-	builderv0.UnimplementedBuilderServer
+	builderv1.UnimplementedBuilderServer
 	mu       sync.Mutex
 	agent    *resources.Agent
 	runnable *resources.Runnable
-	identity *basev0.RunnableIdentity
+	identity *basev1.RunnableIdentity
 }
 
 // NewBuilder returns the Builder bound to the agent's own manifest, which Load
@@ -44,7 +44,7 @@ func NewBuilder(agent *resources.Agent) *Builder {
 // declaration and compared: a request naming one release but pointing at
 // another runnable's directory would otherwise have this agent generate into,
 // and later package, a tree its caller never named.
-func (b *Builder) Load(ctx context.Context, request *builderv0.LoadRequest) (*builderv0.LoadResponse, error) {
+func (b *Builder) Load(ctx context.Context, request *builderv1.LoadRequest) (*builderv1.LoadResponse, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.runnable, b.identity = nil, nil
@@ -93,8 +93,8 @@ func (b *Builder) Load(ctx context.Context, request *builderv0.LoadRequest) (*bu
 		return nil, status.Errorf(codes.InvalidArgument, "%v", err)
 	}
 
-	b.runnable, b.identity = runnable, proto.Clone(id).(*basev0.RunnableIdentity)
-	return &builderv0.LoadResponse{State: &builderv0.LoadStatus{State: builderv0.LoadStatus_READY}}, nil
+	b.runnable, b.identity = runnable, proto.Clone(id).(*basev1.RunnableIdentity)
+	return &builderv1.LoadResponse{State: &builderv1.LoadStatus{State: builderv1.LoadStatus_READY}}, nil
 }
 
 // Create scaffolds the author's files and generates the typed bindings and the
@@ -104,7 +104,7 @@ func (b *Builder) Load(ctx context.Context, request *builderv0.LoadRequest) (*bu
 // creating twice cannot replace an implementation with a scaffold that returns
 // "handler is not implemented". The bindings and the harness are agent-owned
 // and rewritten, bound to the release Load resolved.
-func (b *Builder) Create(ctx context.Context, _ *builderv0.CreateRequest) (*builderv0.CreateResponse, error) {
+func (b *Builder) Create(ctx context.Context, _ *builderv1.CreateRequest) (*builderv1.CreateResponse, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.runnable == nil {
@@ -132,7 +132,7 @@ func (b *Builder) Create(ctx context.Context, _ *builderv0.CreateRequest) (*buil
 	if err := generate.GenerateForRelease(runnable, runnable.Dir(), b.identity); err != nil {
 		return nil, status.Errorf(codes.Internal, "generate the bindings: %v", err)
 	}
-	return &builderv0.CreateResponse{State: &builderv0.CreateStatus{State: builderv0.CreateStatus_CREATED}}, nil
+	return &builderv1.CreateResponse{State: &builderv1.CreateStatus{State: builderv1.CreateStatus_CREATED}}, nil
 }
 
 // RunnableBuildInputs reports the build facts only this agent holds.
@@ -143,15 +143,15 @@ func (b *Builder) Create(ctx context.Context, _ *builderv0.CreateRequest) (*buil
 // digest would measure is generated now, but a RunnableBuild also pins the
 // toolchain and the harness as they were archived, and this agent prepares no
 // tree to measure that from.
-func (b *Builder) RunnableBuildInputs(_ context.Context, _ *builderv0.RunnableBuildInputsRequest) (*builderv0.RunnableBuildInputsResponse, error) {
+func (b *Builder) RunnableBuildInputs(_ context.Context, _ *builderv1.RunnableBuildInputsRequest) (*builderv1.RunnableBuildInputsResponse, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.runnable == nil {
 		return nil, status.Error(codes.FailedPrecondition, "load a Runnable before building")
 	}
-	return &builderv0.RunnableBuildInputsResponse{
-		State: &builderv0.RunnableBuildInputsStatus{
-			State:   builderv0.RunnableBuildInputsStatus_UNSUPPORTED,
+	return &builderv1.RunnableBuildInputsResponse{
+		State: &builderv1.RunnableBuildInputsStatus{
+			State:   builderv1.RunnableBuildInputsStatus_UNSUPPORTED,
 			Message: "native Go packaging is not implemented, so there is no prepared tree to measure build inputs from",
 		},
 	}, nil
@@ -160,12 +160,12 @@ func (b *Builder) RunnableBuildInputs(_ context.Context, _ *builderv0.RunnableBu
 // Package emits the native artifact. Unsupported for the same reason as
 // RunnableBuildInputs: this agent generates the harness but does not compile or
 // archive it, so there is no artifact to name and no digest to report.
-func (b *Builder) Package(_ context.Context, _ *builderv0.PackageRequest) (*builderv0.PackageResponse, error) {
+func (b *Builder) Package(_ context.Context, _ *builderv1.PackageRequest) (*builderv1.PackageResponse, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return &builderv0.PackageResponse{
-		State: &builderv0.PackageStatus{
-			State:   builderv0.PackageStatus_UNSUPPORTED,
+	return &builderv1.PackageResponse{
+		State: &builderv1.PackageStatus{
+			State:   builderv1.PackageStatus_UNSUPPORTED,
 			Message: "native Go packaging is not implemented: the generated harness is neither compiled nor archived yet",
 		},
 	}, nil

@@ -16,7 +16,7 @@ import (
 
 	"github.com/codefly-dev/core/agents"
 	"github.com/codefly-dev/core/agents/services"
-	agentv0 "github.com/codefly-dev/core/generated/go/codefly/services/agent/v0"
+	agentv1 "github.com/codefly-dev/core/generated/go/codefly/services/agent/v1"
 	"github.com/codefly-dev/core/resources"
 	runners "github.com/codefly-dev/core/runners/base"
 	"google.golang.org/grpc/codes"
@@ -32,10 +32,9 @@ const readMe = `Codefly Runnable agent for Go: typed handler scaffolding, typed 
 	` invocation harness, generated into the runnable's own Go module, through ` +
 	`Builder gRPC.
 
-Native packaging and build evidence are not implemented: Builder.RunnableBuildInputs ` +
-	`and Builder.Package report UNSUPPORTED, so the generated harness is compiled and ` +
-	`launched by its caller rather than archived by this agent. Generated files ` +
-	`require ` + generate.GoRequirement + `.`
+Builder.Build emits a Linux amd64 image recipe for the served harness.
+Builder.RunnableBuildInputs and Builder.Package report UNSUPPORTED for native archives.
+Generated files require ` + generate.GoRequirement + `.`
 
 // Server implements the Agent service.
 //
@@ -46,7 +45,7 @@ Native packaging and build evidence are not implemented: Builder.RunnableBuildIn
 // carries no effective_inputs_versions, and the contract reads an absent
 // version list as "no discovery, no persistent result reuse".
 type Server struct {
-	agentv0.UnimplementedAgentServer
+	agentv1.UnimplementedAgentServer
 
 	agent *resources.Agent
 }
@@ -81,7 +80,7 @@ func Registration(manifest *resources.Agent) agents.PluginRegistration {
 // The response is built per call rather than shared from a package value: gRPC
 // serves concurrently and a protobuf message is mutable, so one returned
 // pointer handed to several callers is a data race on the wire encoder.
-func (s *Server) GetAgentInformation(_ context.Context, _ *agentv0.AgentInformationRequest) (*agentv0.AgentInformation, error) {
+func (s *Server) GetAgentInformation(_ context.Context, _ *agentv1.AgentInformationRequest) (*agentv1.AgentInformation, error) {
 	info := services.Advertisement{
 		CapabilityOnly: true,
 		Backends: runners.BackendSupport{
@@ -91,11 +90,11 @@ func (s *Server) GetAgentInformation(_ context.Context, _ *agentv0.AgentInformat
 			Local:  func() bool { _, err := exec.LookPath("go"); return err == nil },
 			Docker: false,
 		},
-		Toolchains: []agentv0.Toolchain_Type{agentv0.Toolchain_GO},
-		Languages:  []agentv0.Language_Type{agentv0.Language_GO},
+		Toolchains: []agentv1.Toolchain_Type{agentv1.Toolchain_GO},
+		Languages:  []agentv1.Language_Type{agentv1.Language_GO},
 		ReadMe:     readMe,
 	}.Build()
-	info.Capabilities = append(info.Capabilities, &agentv0.Capability{Type: agentv0.Capability_BUILDER})
+	info.Capabilities = append(info.Capabilities, &agentv1.Capability{Type: agentv1.Capability_BUILDER})
 	return info, nil
 }
 
@@ -106,13 +105,13 @@ func (s *Server) GetAgentInformation(_ context.Context, _ *agentv0.AgentInformat
 //
 // There are none: everything this agent does happens through the runnable
 // lifecycle, not through plugin commands.
-func commands() []*agentv0.CommandDefinition {
+func commands() []*agentv1.CommandDefinition {
 	return nil
 }
 
 // ListCommands returns the plugin commands the agent provides.
-func (s *Server) ListCommands(_ context.Context, _ *agentv0.ListCommandsRequest) (*agentv0.ListCommandsResponse, error) {
-	return &agentv0.ListCommandsResponse{Commands: commands()}, nil
+func (s *Server) ListCommands(_ context.Context, _ *agentv1.ListCommandsRequest) (*agentv1.ListCommandsResponse, error) {
+	return &agentv1.ListCommandsResponse{Commands: commands()}, nil
 }
 
 // RunPluginCommand executes one listed command.
@@ -120,6 +119,6 @@ func (s *Server) ListCommands(_ context.Context, _ *agentv0.ListCommandsRequest)
 // The agent lists none, so every name is one it does not provide and is refused
 // with NotFound — the caller named something absent, which is distinct from a
 // command that ran and failed.
-func (s *Server) RunPluginCommand(_ context.Context, req *agentv0.RunPluginCommandRequest) (*agentv0.RunPluginCommandResponse, error) {
+func (s *Server) RunPluginCommand(_ context.Context, req *agentv1.RunPluginCommandRequest) (*agentv1.RunPluginCommandResponse, error) {
 	return nil, status.Errorf(codes.NotFound, "agent provides no command %q", req.GetCommand())
 }

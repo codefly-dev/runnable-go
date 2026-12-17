@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/codefly-dev/core/agents"
-	agentv0 "github.com/codefly-dev/core/generated/go/codefly/services/agent/v0"
-	builderv0 "github.com/codefly-dev/core/generated/go/codefly/services/builder/v0"
-	runtimev0 "github.com/codefly-dev/core/generated/go/codefly/services/runtime/v0"
+	agentv1 "github.com/codefly-dev/core/generated/go/codefly/services/agent/v1"
+	builderv1 "github.com/codefly-dev/core/generated/go/codefly/services/builder/v1"
+	runtimev1 "github.com/codefly-dev/core/generated/go/codefly/services/runtime/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -132,20 +132,20 @@ func TestAgentProcessServesItsInformation(t *testing.T) {
 	ctx, cancel := authorized(t)
 	defer cancel()
 
-	info, err := agentv0.NewAgentClient(conn).GetAgentInformation(ctx, &agentv0.AgentInformationRequest{})
+	info, err := agentv1.NewAgentClient(conn).GetAgentInformation(ctx, &agentv1.AgentInformationRequest{})
 	if err != nil {
 		t.Fatalf("GetAgentInformation: %v\nagent stderr:\n%s", err, stderr.String())
 	}
 	languages := info.GetLanguages()
-	if len(languages) != 1 || languages[0].GetType() != agentv0.Language_GO {
+	if len(languages) != 1 || languages[0].GetType() != agentv1.Language_GO {
 		t.Fatalf("languages = %v, want exactly GO", languages)
 	}
 	var builder, runtime bool
 	for _, capability := range info.GetCapabilities() {
 		switch capability.GetType() {
-		case agentv0.Capability_BUILDER:
+		case agentv1.Capability_BUILDER:
 			builder = true
-		case agentv0.Capability_RUNTIME, agentv0.Capability_HOT_RELOAD:
+		case agentv1.Capability_RUNTIME, agentv1.Capability_HOT_RELOAD:
 			runtime = true
 		}
 	}
@@ -170,7 +170,7 @@ func TestAdvertisedBuilderIsReachableOnTheWire(t *testing.T) {
 	ctx, cancel := authorized(t)
 	defer cancel()
 
-	_, err := builderv0.NewBuilderClient(conn).Load(ctx, &builderv0.LoadRequest{})
+	_, err := builderv1.NewBuilderClient(conn).Load(ctx, &builderv1.LoadRequest{})
 	if got := status.Code(err); got != codes.InvalidArgument {
 		t.Fatalf("Builder.Load code = %v, want InvalidArgument from the registered handler", got)
 	}
@@ -189,7 +189,7 @@ func TestUnservedRuntimeIsAbsentFromTheWire(t *testing.T) {
 	ctx, cancel := authorized(t)
 	defer cancel()
 
-	_, err := runtimev0.NewRuntimeClient(conn).Load(ctx, &runtimev0.LoadRequest{})
+	_, err := runtimev1.NewRuntimeClient(conn).Load(ctx, &runtimev1.LoadRequest{})
 	if got := status.Code(err); got != codes.Unimplemented {
 		t.Fatalf("Runtime.Load code = %v, want Unimplemented for an unregistered service", got)
 	}
@@ -223,7 +223,7 @@ func TestUnauthenticatedCallIsRefused(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	_, err := agentv0.NewAgentClient(conn).GetAgentInformation(ctx, &agentv0.AgentInformationRequest{})
+	_, err := agentv1.NewAgentClient(conn).GetAgentInformation(ctx, &agentv1.AgentInformationRequest{})
 	if got := status.Code(err); got != codes.Unauthenticated {
 		t.Fatalf("unauthenticated GetAgentInformation code = %v, want Unauthenticated", got)
 	}

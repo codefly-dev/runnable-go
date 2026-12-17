@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	basev0 "github.com/codefly-dev/core/generated/go/codefly/base/v0"
+	basev1 "github.com/codefly-dev/core/generated/go/codefly/base/v1"
 	"github.com/codefly-dev/core/resources"
 	corerunnable "github.com/codefly-dev/core/runnable"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -30,8 +30,8 @@ const (
 	packagePkg       = "wordcount"
 )
 
-func release() *basev0.RunnableIdentity {
-	return &basev0.RunnableIdentity{
+func release() *basev1.RunnableIdentity {
+	return &basev1.RunnableIdentity{
 		Name:      releaseName,
 		Module:    releaseModule,
 		Workspace: releaseWorkspace,
@@ -83,7 +83,7 @@ func declaration(t *testing.T, cancellation resources.RunnableCancellation, reco
 // compiled is a generated runnable built the way a placement would receive it.
 type compiled struct {
 	runnable *resources.Runnable
-	pkg      *basev0.RunnablePackage
+	pkg      *basev1.RunnablePackage
 	binary   string
 }
 
@@ -121,28 +121,28 @@ func compile(t *testing.T, runnable *resources.Runnable, handler string) compile
 // invocation against, from the same declaration the harness was generated from.
 // The build and artifact facts are stand-ins: this agent does not package yet,
 // and none of them reaches the harness.
-func corePackageOf(t *testing.T, runnable *resources.Runnable) *basev0.RunnablePackage {
+func corePackageOf(t *testing.T, runnable *resources.Runnable) *basev1.RunnablePackage {
 	t.Helper()
 	digest := "sha256:" + strings.Repeat("ab", 32)
 	agent, err := runnable.Agent.Proto()
 	if err != nil {
 		t.Fatalf("agent proto: %v", err)
 	}
-	prepared, err := corerunnable.PreparePackage(&basev0.RunnablePackage{
+	prepared, err := corerunnable.PreparePackage(&basev1.RunnablePackage{
 		Schema:    corerunnable.PackageSchemaV1,
 		Identity:  release(),
 		Agent:     agent,
 		Contract:  runnable.Contract.Proto(),
 		Execution: runnable.Execution.Proto(),
-		Build: &basev0.RunnableBuild{
-			Handler:             &basev0.RunnableInputDigest{Path: "handler.go", Digest: digest},
-			Inputs:              []*basev0.RunnableInputDigest{{Path: generate.ModuleFile, Digest: digest}},
+		Build: &basev1.RunnableBuild{
+			Handler:             &basev1.RunnableInputDigest{Path: "handler.go", Digest: digest},
+			Inputs:              []*basev1.RunnableInputDigest{{Path: generate.ModuleFile, Digest: digest}},
 			HarnessDigest:       digest,
 			Toolchain:           "go" + strings.TrimPrefix(runtime.Version(), "go"),
 			ConfigurationDigest: digest,
 		},
-		Artifacts: []*basev0.RunnableArtifact{{
-			Kind:      basev0.RunnableArtifact_ARCHIVE,
+		Artifacts: []*basev1.RunnableArtifact{{
+			Kind:      basev1.RunnableArtifact_ARCHIVE,
 			Platform:  runtime.GOOS + "/" + runtime.GOARCH,
 			Reference: "word-count.tar.gz",
 			Digest:    digest,
@@ -156,7 +156,7 @@ func corePackageOf(t *testing.T, runnable *resources.Runnable) *basev0.RunnableP
 }
 
 // resultDocument renders a RunnableResult as the proto3 JSON core parses.
-func resultDocument(t *testing.T, result *basev0.RunnableResult) []byte {
+func resultDocument(t *testing.T, result *basev1.RunnableResult) []byte {
 	t.Helper()
 	document, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(result)
 	if err != nil {
