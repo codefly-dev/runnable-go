@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	basev0 "github.com/codefly-dev/core/generated/go/codefly/base/v0"
+	basev1 "github.com/codefly-dev/core/generated/go/codefly/base/v1"
 	"github.com/codefly-dev/core/resources"
 )
 
@@ -108,7 +108,7 @@ func Generate(runnable *resources.Runnable, dir string) error {
 // standalone generation, which has no owning workspace: the harness then checks
 // the declaration's own name, module and version and leaves the workspace
 // unchecked, because there is none to check against.
-func GenerateForRelease(runnable *resources.Runnable, dir string, identity *basev0.RunnableIdentity) error {
+func GenerateForRelease(runnable *resources.Runnable, dir string, identity *basev1.RunnableIdentity) error {
 	pkg, err := PackageName(runnable.Name)
 	if err != nil {
 		return err

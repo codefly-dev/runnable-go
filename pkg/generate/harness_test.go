@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	basev0 "github.com/codefly-dev/core/generated/go/codefly/base/v0"
+	basev1 "github.com/codefly-dev/core/generated/go/codefly/base/v1"
 	"github.com/codefly-dev/core/resources"
 	corerunnable "github.com/codefly-dev/core/runnable"
 
 	"github.com/codefly-dev/runnable-go/pkg/generate"
 )
 
-func harnessSource(t *testing.T, runnable *resources.Runnable, identity *basev0.RunnableIdentity) string {
+func harnessSource(t *testing.T, runnable *resources.Runnable, identity *basev1.RunnableIdentity) string {
 	t.Helper()
 	source, err := generate.Harness(packagePkg, runnable, identity)
 	if err != nil {
